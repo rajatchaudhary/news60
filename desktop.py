@@ -38,6 +38,12 @@ def open_path(path):
 
 
 def font_path(face):
+    if sys.platform.startswith("linux") and not Path(face).is_absolute():
+        folder = Path("/usr/share/fonts/truetype/dejavu")
+        condensed = folder / "DejaVuSansCondensed-Bold.ttf"
+        if face == "impact.ttf" and condensed.exists():
+            return str(condensed)
+        return str(folder / "DejaVuSans-Bold.ttf")
     if sys.platform != "darwin":
         return face
     folder = Path("/System/Library/Fonts/Supplemental")

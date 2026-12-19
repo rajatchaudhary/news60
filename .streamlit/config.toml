@@ -1,0 +1,22 @@
+[theme]
+base = "light"
+primaryColor = "#00695B"
+backgroundColor = "#FCFBF7"
+secondaryBackgroundColor = "#F0F1EB"
+textColor = "#122D35"
+linkColor = "#006456"
+borderColor = "#CDD7D2"
+font = "sans-serif"
+headingFont = "serif"
+headingFontWeights = [800, 700, 700, 600, 600, 600]
+baseRadius = "0.9rem"
+buttonRadius = "full"
+showWidgetBorder = true
+paddingTop = "3.5rem"
+
+[client]
+showErrorDetails = "none"
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false

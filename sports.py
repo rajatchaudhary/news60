@@ -1,11 +1,13 @@
 """Cricket-first dashboard. Run with python sports.py."""
 import desktop
+import custom_news
 import tkinter as tk
 from tkinter import ttk, messagebox
 from tkinter.scrolledtext import ScrolledText
 import webbrowser,queue
 from voice_picker import VoicePicker
 import matchday, soundtrack
+import captions as cc
 import sources
 import sports_media as media
 import engine as e
@@ -72,6 +74,9 @@ def focus_story(event=None):
     else:
         heading.config(text="Click a headline to select it. Click again to remove it.")
         editor.config(state="disabled")
+    custom=bool(current and current.get("custom"))
+    source.config(text="Edit story" if custom else "Open source")
+    related_btn.config(text="Edit images" if custom else "Related photos")
     editor.edit_reset()
     recount()
 def refresh_selection(index=0):
@@ -104,7 +109,9 @@ def task(work,done,note):
 def populate(event=None):
     tree.delete(*tree.get_children())
     for i,r in enumerate(rows):
-        if not sources.visible(r["section"],scope.get()):continue
+        if scope.get()=="Custom":
+            if not r.get("custom"):continue
+        elif not sources.visible(r["section"],scope.get()):continue
         stamp=e.dt.datetime.fromisoformat(r["date"]).strftime("%d %b %H:%M")
         tree.insert("","end",iid=str(i),values=("[x]" if any(a["link"]==r["link"] for a in chosen) else "[ ]",stamp,r["section"],r["source"],r["title"]),tags=("picked",) if any(a["link"]==r["link"] for a in chosen) else ())
     if event:
@@ -113,7 +120,8 @@ def fetch(event=None):
     rolling=period.current()==1
     def ready(result):
         global rows
-        rows,missing=result
+        incoming,missing=result
+        rows=[r for r in rows if r.get("custom")]+incoming
         populate()
         status.config(text=f"{len(tree.get_children())} shown   •   " + "   /   ".join(f"{name} {sum(r['section']==name for r in rows)}" for name in ("Cricket","India","World"))+
             ("   Missing feeds  "+", ".join(missing) if missing else "")+(" Try Last 24 hours." if not rows else ""))
@@ -139,14 +147,16 @@ def clear():
 def build():
     if not chosen:return status.config(text="Select one or more headlines first.")
     save()
-    if any(cache.get(r["link"],"").strip() for r in chosen) and not messagebox.askyesno("Build drafts","Replace selected scripts with fresh article excerpts?"):return
+    feeds=[r for r in chosen if not r.get("custom")]
+    if not feeds:return status.config(text="Edit your custom draft directly below.")
+    if any(cache.get(r["link"],"").strip() for r in feeds) and not messagebox.askyesno("Build drafts","Replace selected scripts with fresh article excerpts?"):return
     def filled(texts):
         global current
         current=None
-        cache.update({r["link"]:t for r,t in zip(chosen,texts)})
+        cache.update({r["link"]:t for r,t in zip(feeds,texts)})
         refresh_selection()
         status.config(text="Review and shorten the source excerpts. Keep the on-screen text concise." if voices.get() in soundtrack.TRACKS else "Review each excerpt using the story menu. Rewrite and verify. Add detail if short. Target 140–175 words total.")
-    task(lambda:sources.drafts(chosen.copy()),filled,"Preparing one editable excerpt per headline…")
+    task(lambda:sources.drafts(feeds),filled,"Preparing one editable excerpt per headline…")
 def preview():
     save()
     if voices.get() in soundtrack.TRACKS:
@@ -174,7 +184,35 @@ def preview():
         status.config(text="Playing the opening with "+voice)
     task(lambda:e.preview_voice(text,voice),play,"Recording preview…")
 photo_choices={}
+def custom_form(row=None):
+    save()
+    def apply(item,draft,images):
+        global current
+        current=None
+        key=item["link"]
+        if row is None:
+            rows.insert(0,item)
+            chosen.append(item)
+        cache[key]=draft
+        photo_choices[key]=images
+        if images:wantimages.set(True)
+        scope.set("All news")
+        refresh_selection(chosen.index(item))
+        populate()
+        tree.see(str(rows.index(item)))
+        status.config(text=f"Custom story selected • {len(images)} images • {len(chosen)} stories selected for export")
+    key=row["link"] if row else None
+    custom_news.edit(root,apply,row,cache.get(key,""),photo_choices.get(key,[]))
+
+def open_source():
+    if current and current.get("custom"):
+        custom_form(current)
+    elif current:
+        webbrowser.open(current["link"])
+
 def browse_photos():
+    if current and current.get("custom"):
+        return custom_form(current)
     if not current:
         status.config(text="Select a headline first, then choose Related photos.")
         return
@@ -227,15 +265,72 @@ def browse_photos():
         button(win,"Apply selection",apply,True).pack_configure(padx=12,pady=8)
         button(win,"Cancel",win.destroy)
         tk.Label(win,text="No photos checked uses the illustration.",bg=navy,fg="white").pack(side="right",padx=10)
-    task(lambda:matchday.gallery(row,rows,True),display,"Checking article photos, related reports and publisher posts on Bluesky…")
+    task(lambda:matchday.gallery(row,[r for r in rows if not r.get("custom")],True),display,"Checking article photos, related reports and publisher posts on Bluesky…")
+
+def preview_captions():
+    save()
+    if not current:
+        status.config(text="Select a headline to preview its captions.")
+        return
+    row=current
+    items=chosen.copy()
+    scripts=[cache.get(item["link"],"") for item in items]
+    music=voices.get() in soundtrack.TRACKS
+    index=items.index(row)
+    def show(texts):
+        if music:
+            for item,body in zip(items,texts):
+                cache[item["link"]]=body
+            editor.delete("1.0","end")
+            editor.insert("1.0",texts[index])
+            recount()
+        window=tk.Toplevel(root)
+        window.title("Preview captions")
+        window.transient(root)
+        window.grab_set()
+        tk.Label(window,text=row["title"],wraplength=650,font=("Segoe UI",13,"bold")).pack(padx=15,pady=10)
+        tk.Label(window,text="One caption per line. Press Enter for a new caption or remove a line break to join two.").pack()
+        if music:
+            tk.Label(window,text="The Reel adds the headline automatically. A closing question may follow the last story.").pack()
+        box=ScrolledText(window,width=72,height=16,wrap="word",font=("Segoe UI",12),spacing1=10,spacing3=8,undo=True)
+        box.pack(fill="both",expand=True,padx=14,pady=10)
+        body=texts[index]
+        if music and body.strip()==row["title"]:
+            body=""
+        box.insert("1.0","\n".join(cc.captions(body,row)))
+        def apply():
+            value=box.get("1.0","end-1c").strip()
+            try:
+                cc.validate([(index,line) for line in value.splitlines()])
+            except ValueError as error:
+                messagebox.showerror("Caption length",str(error),parent=window)
+                return
+            if not value and music:
+                value=row["title"]
+            editor.delete("1.0","end")
+            row["manual_caption_text"]=value
+            editor.insert("1.0",value)
+            recount()
+            window.destroy()
+            status.config(text="Caption breaks saved for the selected headline.")
+        button(window,"Apply captions",apply,True).pack_configure(padx=12,pady=10)
+        button(window,"Cancel",window.destroy)
+        status.config(text="Editing captions for the active story.")
+    if music and any(not text.strip() for text in scripts):
+        task(lambda:matchday.prepare_texts(items,scripts,updates.put),show,"Loading captions…")
+    else:
+        show(scripts)
 
 def export():
     save()
+    animation=motion.get()
     chosen_rows=chosen.copy()
     scripts=[cache.get(r["link"],"") for r in chosen_rows]
     voice,posts,reel=voices.get(),wantposts.get(),wantreel.get()
     stories,images=wantstories.get(),wantimages.get()
     if not chosen_rows or not (posts or reel or stories):return status.config(text="Select headlines and at least one output.")
+    if reel and any(r.get("custom") and not t.strip() for r,t in zip(chosen_rows,scripts)):
+        return status.config(text="Add a draft to each custom story for a Reel, or untick Reel for images only.")
     if reel and voice not in soundtrack.TRACKS and (not all(t.strip() for t in scripts) or not 140<=len(" ".join(scripts).split())<=175):
         return status.config(text="Build or edit each script to reach 140–175 words total. For posts alone, untick Reel.")
     if reel and voice in e.sarvam.VOICES and not e.sarvam.configured():
@@ -248,7 +343,7 @@ def export():
         meta=e.json.loads(e.record_path(path).read_text(encoding="utf8"))
         count=sum(len(r["image_choices"]) for r in meta["stories"])
         status.config(text=f"Saved {path.name}   •   {len(chosen_rows) if posts else 0} posts   /   {len(chosen_rows) if stories else 0} Stories   /   {int(reel)} Reel   •   {count} source photos")
-    task(lambda:matchday.export(chosen_rows,scripts if reel else [],voice,posts,reel,updates.put,stories,images,photo_choices),complete,"Starting export…")
+    task(lambda:matchday.export(chosen_rows,scripts,voice,posts,reel,updates.put,stories,images,photo_choices,animation),complete,"Starting export…")
 def stop_audio():
     desktop.stop()
     status.config(text="Playback stopped.")
@@ -280,7 +375,8 @@ def open_folder():
 top=bar(pad=10)
 label(top,"NEWS  /  60",lime,20)
 period=combo(top,["Today","Last 24 hours"],14,fetch)
-scope=combo(top,["All news","India","World","All sports","Cricket only","Other sports"],15,populate)
+scope=combo(top,["All news","India","World","All sports","Cricket only","Other sports","Custom"],15,populate)
+custom_btn=button(top,"Custom news",custom_form,True)
 reload_btn=button(top,"Refresh",fetch)
 button(top,"Open exports",open_folder,right=True)
 sarvam_btn=button(top,"Sarvam voices",lambda:picker_window.show(),True,True)
@@ -301,7 +397,7 @@ build_btn=button(tools,"Build drafts",build,True)
 clear_btn=button(tools,"Clear picks",clear)
 picker=combo(tools,["Select stories"],24,focus_story)
 edit_btn=button(tools,"Edit title",edit_title)
-source=button(tools,"Open source",lambda:current and webbrowser.open(current["link"]))
+source=button(tools,"Open source",open_source)
 counter=label(tools,"",lime)
 heading=label(bar(),"",size=11)
 heading.pack_configure(fill="x",expand=True)
@@ -325,6 +421,10 @@ label(audio_row,"Soundtrack",lime)
 voices=combo(audio_row,[*soundtrack.TRACKS,*e.VOICES],26,voice_note)
 listen=button(audio_row,"Preview voice",preview)
 stop_btn=button(audio_row,"Stop",stop_audio)
+label(audio_row,"Text",lime)
+motion=combo(audio_row,cc.STYLES,12)
+motion.set(cc.DEFAULT)
+caption_btn=button(audio_row,"Preview captions",preview_captions)
 create=button(footer,"Export",export,True,True)
 status=label(bar("bottom"),"",color="#ffda95")
 notice=label(bar("bottom"),"",color=lime)
@@ -332,7 +432,7 @@ editor=ScrolledText(root,wrap="word",font=("Segoe UI",12),padx=12,pady=10,height
 editor.pack(fill="both",expand=True,padx=20,pady=5)
 editor.bind("<<Modified>>",recount)
 picker_window=VoicePicker(root,voices,voice_note,lambda:editor.get("1.0","end-1c"),pool)
-controls=[related_btn,stop_btn,story_btn,photo_btn,sarvam_btn,period,scope,reload_btn,clear_btn,build_btn,picker,edit_btn,source,editor,post_btn,reel_btn,voices,listen,create]
+controls=[custom_btn,motion,caption_btn,related_btn,stop_btn,story_btn,photo_btn,sarvam_btn,period,scope,reload_btn,clear_btn,build_btn,picker,edit_btn,source,editor,post_btn,reel_btn,voices,listen,create]
 refresh_selection()
 voice_note()
 if __name__=="__main__":

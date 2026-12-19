@@ -4,3 +4,4 @@ Pillow
 imageio-ffmpeg
 numpy
 edge-tts
+streamlit[auth]==1.68.0

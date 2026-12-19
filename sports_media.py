@@ -1,3 +1,4 @@
+import captions as cc
 import desktop
 import engine as e
 from PIL import Image,ImageDraw,ImageFont
@@ -121,18 +122,16 @@ def export(rows,texts,voice,posts,reel,progress=lambda s:None):
             raise RuntimeError(f"{err}\nSaved files are in {dest}") from err
     return dest
 
-def make_reel(rows,texts,voice,dest,progress,photos=None):
+def make_reel(rows,texts,voice,dest,progress,photos=None,animation=cc.DEFAULT):
     counts=[0]*len(rows)
     lines=[]
     owners=[]
     for index,text in enumerate(texts):
-        for sentence in re.split(r'(?<=[.!?।])\s+',e.clean(text)):
-            words=sentence.split()
-            n=math.ceil(len(words)/20)
-            for i in range(n):
-                lines.append(" ".join(words[i*len(words)//n:(i+1)*len(words)//n]))
-                owners.append(index)
-    with tempfile.TemporaryDirectory(dir=e.ROOT) as tmp:
+        for caption in cc.captions(text,rows[index]):
+            lines.append(caption)
+            owners.append(index)
+    cc.validate(list(zip(owners,lines)))
+    with tempfile.TemporaryDirectory(dir=dest) as tmp:
         folder=e.Path(tmp)
         progress("Recording the sports roundup…")
         e.speak(folder,lines,voice)
@@ -144,11 +143,9 @@ def make_reel(rows,texts,voice,dest,progress,photos=None):
                     audio.writeframes(w.readframes(w.getnframes()))
                     marks.append(marks[-1]+w.getnframes()/w.getframerate())
                 owner=owners[i]
-                if photos and photos[owner]:
-                    from matchday import rotate,design
-                    design(rows[owner],rotate(photos,owner,counts),folder/f"{i}.png","reel",line,owner+1,len(rows))
-                else:
-                    artwork(rows[owner],folder/f"{i}.png",line,owner+1,len(rows))
+                from matchday import rotate,design
+                img=rotate(photos,owner,counts) if photos else None
+                design(rows[owner],img,folder/f"{i}.png","reel",line,owner+1,len(rows))
         tempo=marks[-1]/59.4
         if not .70<=tempo<=1.40: raise ValueError(f"Narration runs {marks[-1]:.0f}s. Adjust the script toward 60 seconds.")
         frames=[round(t*25/tempo) for t in marks]
@@ -158,13 +155,8 @@ def make_reel(rows,texts,voice,dest,progress,photos=None):
                 fp.write(f"file '{i}.png'\nduration {(frames[i+1]-frames[i])/25:.2f}\n")
             fp.write(f"file '{len(lines)-1}.png'\n")
         progress("Encoding 1080 × 1920 Reel…")
-        vf=("fps=25,split[main][top];[top]crop=1080:470:0:120,scale=1130:492,"
-            "crop=1080:470:x='25+24*sin(t*1.6)':y='11+10*cos(t*1.6)'[motion];"
-            "[main][motion]overlay=0:120[base];color=c=0xc6fb40:s=1080x10:r=25[bar];"
-            "[base][bar]overlay=x='-1080+18*t':y=1690,setsar=1")
-        if photos and any(photos):
-            vf="fps=25[base];color=c=0xc6fb40:s=1080x10:r=25[bar];[base][bar]overlay=x='-1080+18*t':y=1690,setsar=1"
+        vf=cc.video_filter(animation,[frame/25 for frame in frames[:-1]])
         e.run(e.FF,"-loglevel","error","-f","concat","-safe","1","-i",str(folder/"frames.txt"),
               "-i",str(folder/"audio.wav"),"-vf",vf,"-af",f"atempo={tempo},loudnorm=I=-16:TP=-1.5:LRA=8,aresample=44100,apad",
-              "-t","60","-c:v","libx264","-preset","veryfast","-pix_fmt","yuv420p","-c:a","aac","-movflags","+faststart",str(folder/"reel.mp4"))
+              "-filter_threads","2","-t","60","-c:v","libx264","-threads","2","-preset","veryfast","-pix_fmt","yuv420p","-c:a","aac","-movflags","+faststart",str(folder/"reel.mp4"))
         (folder/"reel.mp4").replace(dest/"reel.mp4")

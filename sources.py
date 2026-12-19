@@ -15,13 +15,13 @@ from urllib.parse import urlsplit
 def text(raw):
     return e.clean(e.BeautifulSoup(raw or "", "html.parser").get_text(" ",strip=True)).replace("Continue reading…","").strip()
 
-def read(name,rolling):
-    now=e.dt.datetime.now().astimezone()
+def read(name,rolling,timezone=None):
+    now=e.dt.datetime.now().astimezone(timezone)
     start=now-e.dt.timedelta(days=1) if rolling else now.replace(hour=0,minute=0,second=0,microsecond=0)
     rows=[]
     for item in e.ET.fromstring(e.get(feeds[name])).findall(".//item"):
         try:
-            stamp=e.email.utils.parsedate_to_datetime(item.findtext("pubDate")).astimezone()
+            stamp=e.email.utils.parsedate_to_datetime(item.findtext("pubDate") or "").astimezone(timezone)
         except (ValueError,TypeError,OverflowError):
             continue
         link=(item.findtext("url") or item.findtext("link") or "").strip()
@@ -42,12 +42,12 @@ def read(name,rolling):
         rows.append(dict(photos=list(dict.fromkeys(reversed(photos))),title=title,source=source,section=sport,link=link,date=stamp.isoformat(),summary=text(item.findtext("description"))))
     return rows
 
-def fetch(rolling=False):
+def fetch(rolling=False,timezone=None):
     seen=set()
     rows=[]
     missing=[]
     with e.futures.ThreadPoolExecutor(6) as pool:
-        jobs={k:pool.submit(read,k,rolling) for k in feeds}
+        jobs={k:pool.submit(read,k,rolling,timezone) for k in feeds}
         for name,job in jobs.items():
             try: items=job.result()
             except Exception:
