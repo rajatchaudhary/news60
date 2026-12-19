@@ -1,3 +1,4 @@
+import desktop
 import tkinter as tk
 from tkinter import ttk, messagebox
 from tkinter.scrolledtext import ScrolledText
@@ -116,8 +117,7 @@ def preview():
     words=script.get("1.0","end-1c")
     voice=voices.get()
     def ready(path):
-        import winsound
-        winsound.PlaySound(str(path),winsound.SND_FILENAME | winsound.SND_ASYNC)
+        desktop.play(path)
         status.config(text="Previewing the opening • "+voice)
     task(lambda:engine.preview_voice(words,voice),ready,"Generating a voice preview…")
 
@@ -165,7 +165,7 @@ foot=band()
 foot.pack_configure(side="bottom",pady=14)
 create=ttk.Button(foot,text="Create 60s MP4",style="Go.TButton",command=export)
 create.pack(side="right")
-play=ttk.Button(foot,text="Play video",command=lambda:os.startfile(video))
+play=ttk.Button(foot,text="Play video",command=lambda:desktop.open_path(video))
 voices=ttk.Combobox(foot,values=list(engine.VOICES),width=25,state="readonly")
 voices.current(0)
 voices.pack(side="left")

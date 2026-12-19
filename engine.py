@@ -1,3 +1,4 @@
+import desktop
 import concurrent.futures as futures
 import datetime as dt
 import email.utils
@@ -107,7 +108,7 @@ def draft(row):
 
 
 def run(*args):
-    result = subprocess.run(args,capture_output=True,creationflags=subprocess.CREATE_NO_WINDOW)
+    result = subprocess.run(args,capture_output=True,creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if result.returncode:
         raise RuntimeError(result.stderr.decode(errors="replace")[-600:] or "Media command failed")
 
@@ -118,7 +119,7 @@ def card(row, words, index, count, path):
     im = Image.new("RGB",(720,1280),paper)
     d = ImageDraw.Draw(im)
     def font(size):
-        return ImageFont.truetype("arialbd.ttf",size)
+        return ImageFont.truetype(desktop.font_path("arialbd.ttf"),size)
     d.rounded_rectangle((52,88,87,123),radius=8,fill=accent)
     d.text((103,89),"MINUTE  /  NEWS",font=font(30),fill=ink)
     d.text((660,92),f"{index+1:02}   /   {count:02}",font=font(25),anchor="ra",fill=ink)

@@ -1,9 +1,9 @@
 """In-app voice auditions with separate public and metered playback."""
+import desktop
 import tempfile
 import tkinter as tk
 from tkinter import ttk, messagebox
 import webbrowser
-import winsound
 import engine as e
 from engine import sarvam as sv
 
@@ -127,7 +127,7 @@ class VoicePicker:
         self.key_status()
     def stop(self):
         self.serial+=1
-        winsound.PlaySound(None,0)
+        desktop.stop()
         self.key_status()
     def sample(self,name):
         self.name.set(name)
@@ -169,7 +169,7 @@ class VoicePicker:
             if sid!=self.serial:return
             try:
                 path=job.result()
-                winsound.PlaySound(str(path),winsound.SND_FILENAME|winsound.SND_ASYNC|winsound.SND_NODEFAULT)
+                desktop.play(path)
                 self.info.config(text=title)
             except Exception as exc:
                 self.info.config(text="Could not play this recording.")

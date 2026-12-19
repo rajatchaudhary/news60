@@ -1,8 +1,9 @@
 """Cricket-first dashboard. Run with python sports.py."""
+import desktop
 import tkinter as tk
 from tkinter import ttk, messagebox
 from tkinter.scrolledtext import ScrolledText
-import os,webbrowser,winsound,queue
+import webbrowser,queue
 from voice_picker import VoicePicker
 import matchday, soundtrack
 import sources
@@ -151,25 +152,25 @@ def preview():
     if voices.get() in soundtrack.TRACKS:
         track=voices.get()
         bpm,hint=soundtrack.TRACKS[track]
-        winsound.PlaySound(None,0)
+        desktop.stop()
         def play_music():
             path=picker_window.folder/f"music-{list(soundtrack.TRACKS).index(track)}.wav"
             if not path.exists():soundtrack.write(path,True,track)
             return path
         def ready(path):
-            winsound.PlaySound(str(path),winsound.SND_FILENAME|winsound.SND_ASYNC)
+            desktop.play(path)
             status.config(text=f"Playing 12 seconds • {track} • {bpm} BPM")
         task(play_music,ready,"Preparing the music preview…")
         return
     if voices.get() in e.sarvam.VOICES and (not e.sarvam.configured() or not current or not cache[current["link"]].strip()):
         picker_window.show()
         return
-    winsound.PlaySound(None,0)
+    desktop.stop()
     if not current or not cache[current["link"]].strip():return status.config(text="Load or write a script first.")
     text=cache[current["link"]]
     voice=voices.get()
     def play(path):
-        winsound.PlaySound(str(path),winsound.SND_FILENAME|winsound.SND_ASYNC)
+        desktop.play(path)
         status.config(text="Playing the opening with "+voice)
     task(lambda:e.preview_voice(text,voice),play,"Recording preview…")
 photo_choices={}
@@ -249,10 +250,10 @@ def export():
         status.config(text=f"Saved {path.name}   •   {len(chosen_rows) if posts else 0} posts   /   {len(chosen_rows) if stories else 0} Stories   /   {int(reel)} Reel   •   {count} source photos")
     task(lambda:matchday.export(chosen_rows,scripts if reel else [],voice,posts,reel,updates.put,stories,images,photo_choices),complete,"Starting export…")
 def stop_audio():
-    winsound.PlaySound(None,0)
+    desktop.stop()
     status.config(text="Playback stopped.")
 def voice_note(event=None):
-    if event:winsound.PlaySound(None,0)
+    if event:desktop.stop()
     listen.config(text="Preview music" if voices.get() in soundtrack.TRACKS else "Preview voice")
     recount()
     if voices.get() in soundtrack.TRACKS:
@@ -274,7 +275,7 @@ def edit_title():
         populate()
 def open_folder():
     output.mkdir(exist_ok=True,parents=True)
-    os.startfile(output)
+    desktop.open_path(output)
 
 top=bar(pad=10)
 label(top,"NEWS  /  60",lime,20)

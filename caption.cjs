@@ -1,6 +1,6 @@
 const {createCanvas,loadImage,GlobalFonts}=require('@napi-rs/canvas');
 const fs=require('fs');
-GlobalFonts.registerFromPath('C:/Windows/Fonts/Nirmala.ttc','Nirmala');
+if (process.platform === 'win32') GlobalFonts.registerFromPath('C:/Windows/Fonts/Nirmala.ttc','Nirmala');
 (async()=>{
  const [file,words,color]=process.argv.slice(2);
  const sports=process.argv[5]==='sports'; const ctx=createCanvas(sports?1080:720,sports?1920:1280).getContext('2d');
@@ -8,7 +8,7 @@ GlobalFonts.registerFromPath('C:/Windows/Fonts/Nirmala.ttc','Nirmala');
  ctx.fillStyle=color;
  ctx.textBaseline="middle";
  for(let size=60;size>=16;size--){
-   ctx.font='bold '+size+'px "Nirmala", "Nirmala UI", Arial';
+   ctx.font='bold '+size+'px "Nirmala", "Nirmala UI", "Kohinoor Devanagari", "Devanagari Sangam MN", Arial';
    const lines=[''];
    for(const word of words.split(' ')){
      const next=(lines.at(-1)+' '+word).trim();

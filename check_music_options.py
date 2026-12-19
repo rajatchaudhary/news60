@@ -7,7 +7,7 @@ s.root.withdraw()
 def wait():
     while s.busy:s.root.update()
     s.root.update()
-with patch.object(s.winsound,"PlaySound") as play:
+with patch.object(s.desktop,"play") as play:
     for name in s.soundtrack.TRACKS:
         s.voices.set(name)
         s.voice_note()

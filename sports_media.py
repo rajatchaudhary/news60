@@ -1,3 +1,4 @@
+import desktop
 import engine as e
 from PIL import Image,ImageDraw,ImageFont
 import numpy as np
@@ -10,7 +11,7 @@ white="#fbfaf1"
 navy="#091727"
 
 def font(size,face="arialbd.ttf"):
-    return ImageFont.truetype(face,size)
+    return ImageFont.truetype(desktop.font_path(face),size)
 
 @lru_cache(1)
 def ball():

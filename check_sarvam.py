@@ -21,7 +21,7 @@ def check():
         w.writeframes(bytes(48000*4))
     response=Mock(status_code=200)
     response.json.return_value={"audios":[base64.b64encode(buf.getvalue()).decode()]}
-    with patch.object(sv.requests,"post",return_value=response) as api,patch.object(s.winsound,"PlaySound") as play:
+    with patch.object(sv.requests,"post",return_value=response) as api,patch.object(s.desktop,"play") as play:
         for voice,code in sv.VOICES.items():
             p.name.set(voice)
             p.reset()
@@ -37,7 +37,7 @@ def check():
                 assert samples==4*24000
         p.custom()
         while p.pending:s.root.update()
-        assert play.call_args.args[0].endswith("custom.wav")
+        assert str(play.call_args.args[0]).endswith("custom.wav")
         p.use()
         assert s.voices.get()==voice
         response.status_code=401
