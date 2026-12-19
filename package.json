@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "dependencies": {
+    "kokoro-js": "1.2.1",
+    "@huggingface/transformers": "3.8.1",
+    "@napi-rs/canvas": "1.2.1"
+  }
+}

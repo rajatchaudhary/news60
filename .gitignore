@@ -1,0 +1,32 @@
+.venv/
+__pycache__/
+*.py[cod]
+.deps/
+node_modules/
+model/
+speechlibs/
+transfer/
+tmp*/
+check/
+Review records/
+Sports exports/
+Videos/
+*.log
+*.mp4
+*.wav
+*.mp3
+*.png
+*.jpg
+*.zip
+.env
+.env.*
+*.pem
+*.key
+secrets.*
+credentials.*
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+# Local example depends on a specific private export
+/example_roundup.py
