@@ -5,10 +5,10 @@ A Windows desktop app for turning sports, India and world headlines into Instagr
 ## Install on Windows
 
 1. Use a 64-bit Windows 10 or 11 computer with internet access. Install [Python for Windows](https://www.python.org/downloads/windows/) (3.11 or newer, recommended 3.13 x64). Include pip, the Python launcher and Tcl/Tk. Select **Add Python to PATH** if offered.
-2. Download the repository ZIP and extract the entire folder to a writable location such as Documents. Alternatively, install [Git for Windows](https://git-scm.com/download/win) and clone the repository. Replace the example URL with the HTTPS clone URL from your Git host.
+2. Download the [GitLab repository ZIP](https://gitlab.com/rajat.mkp/news60/-/archive/main/news60-main.zip) and extract the entire folder to a writable location such as Documents. Alternatively, install [Git for Windows](https://git-scm.com/download/win) and clone the repository.
 
    ~~~powershell
-   git clone https://github.com/YOUR-ACCOUNT/YOUR-REPO.git News60
+   git clone https://gitlab.com/rajat.mkp/news60.git News60
    cd News60
    ~~~
 
