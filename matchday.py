@@ -118,7 +118,7 @@ def slides(rows,texts):
         raise ValueError("Too much text for one minute. Trim the drafts or select fewer stories.")
     return slides
 
-def render(rows,texts,photos,dest,progress,track=MODE,animation=cc.DEFAULT):
+def render(rows,texts,photos,dest,progress,track=MODE,animation=cc.DEFAULT,low_memory=False):
     story=slides(rows,texts)
     weights=[max(5,len(t.split())) for _,t in story]
     # Allocate half-beats so a slow track can still fit up to 30 slides.
@@ -143,10 +143,7 @@ def render(rows,texts,photos,dest,progress,track=MODE,animation=cc.DEFAULT):
             f.write(f"file '{n}.png'\n")
         vf=cc.video_filter(animation,starts)
         progress("Encoding 60 seconds of animated news…")
-        e.run(e.FF,"-loglevel","error","-f","concat","-safe","1","-i",str(folder/"cut.txt"),"-i",str(folder/"stadium.wav"),
-              "-filter_threads","2","-vf",vf,"-t","60","-c:v","libx264","-threads","2","-preset","veryfast","-pix_fmt","yuv420p","-c:a","aac","-b:a","192k",
-              "-movflags","+faststart",str(folder/"reel.mp4"))
-        (folder/"reel.mp4").replace(dest/"reel.mp4")
+        m.encode_reel(folder/"cut.txt", folder/"stadium.wav", dest/"reel.mp4", vf, low_memory)
 
 def prepare_texts(rows,texts,progress):
     if any(not t.strip() for t in texts):
@@ -198,11 +195,12 @@ def export(rows,texts,voice,posts,reel,progress,stories,images,selected=None,ani
               for r,a in zip(rows,assets)],scripts=texts if reel else [],sound=voice if reel else None,animation=animation if reel else None)
     if workspace is None:
         e.record_path(dest).write_text(json.dumps(meta,ensure_ascii=False,indent=2),encoding="utf-8")
+    if posts or stories:progress("Designing posts and stories…")
     for i,(r,options) in enumerate(zip(rows,assets),1):
         im=options[0][0] if options else None
         if posts:design(r,im,dest/f"post-{i:02}.png","post")
         if stories:design(r,im,dest/f"story-{i:02}.png","story")
     if reel:
-        if music:render(rows,texts,assets,dest,progress,voice,animation)
-        else:m.make_reel(rows,texts,voice,dest,progress,assets,animation)
+        if music:render(rows,texts,assets,dest,progress,voice,animation,low_memory=workspace is not None)
+        else:m.make_reel(rows,texts,voice,dest,progress,assets,animation,low_memory=workspace is not None)
     return dest

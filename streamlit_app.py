@@ -1,5 +1,6 @@
 """News 60 • Streamlit entry point."""
 from datetime import datetime
+from functools import partial
 from hashlib import sha256
 from math import ceil
 from urllib.parse import urlsplit
@@ -20,7 +21,7 @@ email = web_auth.require_access()
 state = st.session_state
 FEED, EDIT, EXPORT = "Headlines", "Editor", "Export"
 for key, initial in dict(stories=[], reports=[], step=FEED, offset=0, downloads={},
-                         active=None, bundle=None, sample=None).items():
+                         active=None, sample=None).items():
     state.setdefault(key, initial)
 stories = state.stories
 now = datetime.now(studio.IST)
@@ -395,7 +396,6 @@ elif state.step == EXPORT and stories:
                     with st.spinner("Creating files…", show_time=True):
                         files = studio.create_files(stories, formats, sound, animation, progress.caption)
                         state.downloads = files
-                        state.bundle = studio.archive(files) if len(files) > 1 else None
                     st.success("Your files are ready below.")
                 except ValueError as err:
                     st.error(str(err))
@@ -412,8 +412,8 @@ if state.step == EXPORT and state.downloads:
     st.subheader("Last successful export", anchor=False)
     st.caption("Changes in the editor apply to your next export. Download these files before closing or reloading the tab.")
     with st.container(horizontal=True):
-        if state.bundle:
-            st.download_button("Download all", state.bundle, "news60.zip", "application/zip",
+        if len(state.downloads) > 1:
+            st.download_button("Download all", partial(studio.archive, state.downloads), "news60.zip", "application/zip",
                                type="primary", icon=":material/download:", on_click="ignore")
         for filename, data in state.downloads.items():
             mime = "video/mp4" if filename.endswith(".mp4") else "image/png"

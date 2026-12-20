@@ -2,6 +2,7 @@
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from io import BytesIO
+import logging
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Lock
@@ -20,6 +21,18 @@ MAX_STORIES = 6
 FORMATS = ("Post", "Story", "60s reel")
 # Only one full-resolution encode at a time per server process.
 render_slot = Lock()
+log = logging.getLogger(__name__)
+log.setLevel(logging.INFO)
+
+
+def memory_mib():
+    """Container memory, including the encoder when running under cgroups."""
+    for file in ("/sys/fs/cgroup/memory.current", "/sys/fs/cgroup/memory/memory.usage_in_bytes"):
+        try:
+            return int(Path(file).read_text()) // (1024 * 1024)
+        except (OSError, ValueError):
+            continue
+    return "unknown"
 
 
 @dataclass
@@ -100,16 +113,33 @@ def create_files(stories, formats, sound, animation, progress):
         script(stories, sound)
     if not render_slot.acquire(blocking=False):
         raise ValueError("The server is exporting another project. Try again in a minute.")
+    job = uuid4().hex[:8]
+    stage = "Starting export"
+
+    def report(message):
+        nonlocal stage
+        stage = message
+        log.info("export=%s stage=%s memory_mib=%s", job, stage, memory_mib())
+        progress(message)
+
     try:
+        report(stage)
         with TemporaryDirectory() as tmp:
             # Resolve empty music drafts explicitly so the reviewed slides match the export.
             rows = [dict(s.row, title=s.row["title"].strip(), summary=engine.clean(s.draft)) for s in stories]
             texts = [s.draft.strip() or r["title"] for s, r in zip(stories, rows)]
             selected = {s.row["link"]: [s.photos[i] for i in s.picks] for s in stories}
-            dest = matchday.export(rows, texts, sound, "Post" in formats, reel, progress,
+            dest = matchday.export(rows, texts, sound, "Post" in formats, reel, report,
                                    "Story" in formats, True, selected, animation, workspace=Path(tmp))
-            return {p.name: p.read_bytes() for p in sorted(dest.iterdir())
-                    if p.suffix in {".png", ".mp4"}}
+            report("Preparing downloads…")
+            files = {p.name: p.read_bytes() for p in sorted(dest.iterdir())
+                     if p.suffix in {".png", ".mp4"}}
+            log.info("export=%s complete memory_mib=%s", job, memory_mib())
+            return files
+    except Exception as err:
+        log.error("export=%s stage=%s failed=%s memory_mib=%s",
+                  job, stage, type(err).__name__, memory_mib())
+        raise
     finally:
         render_slot.release()
 

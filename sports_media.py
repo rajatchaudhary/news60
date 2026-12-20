@@ -122,7 +122,7 @@ def export(rows,texts,voice,posts,reel,progress=lambda s:None):
             raise RuntimeError(f"{err}\nSaved files are in {dest}") from err
     return dest
 
-def make_reel(rows,texts,voice,dest,progress,photos=None,animation=cc.DEFAULT):
+def make_reel(rows,texts,voice,dest,progress,photos=None,animation=cc.DEFAULT,low_memory=False):
     counts=[0]*len(rows)
     lines=[]
     owners=[]
@@ -156,7 +156,19 @@ def make_reel(rows,texts,voice,dest,progress,photos=None,animation=cc.DEFAULT):
             fp.write(f"file '{len(lines)-1}.png'\n")
         progress("Encoding 1080 × 1920 Reel…")
         vf=cc.video_filter(animation,[frame/25 for frame in frames[:-1]])
-        e.run(e.FF,"-loglevel","error","-f","concat","-safe","1","-i",str(folder/"frames.txt"),
-              "-i",str(folder/"audio.wav"),"-vf",vf,"-af",f"atempo={tempo},loudnorm=I=-16:TP=-1.5:LRA=8,aresample=44100,apad",
-              "-filter_threads","2","-t","60","-c:v","libx264","-threads","2","-preset","veryfast","-pix_fmt","yuv420p","-c:a","aac","-movflags","+faststart",str(folder/"reel.mp4"))
-        (folder/"reel.mp4").replace(dest/"reel.mp4")
+        encode_reel(folder/"frames.txt", folder/"audio.wav", dest/"reel.mp4", vf, low_memory,
+                    f"atempo={tempo},loudnorm=I=-16:TP=-1.5:LRA=8,aresample=44100,apad")
+
+
+def encode_reel(frames, audio, target, vf, low_memory, audio_filter=None):
+    # PNG decoding and H.264 encoding have independent frame queues.
+    decoder = ["-threads", "1"] if low_memory else []
+    encoder = (["-threads", "1", "-preset", "superfast", "-tune", "zerolatency"]
+               if low_memory else ["-threads", "2", "-preset", "veryfast"])
+    audio_args = ["-af", audio_filter] if audio_filter else ["-b:a", "192k"]
+    temp = frames.parent / "reel.mp4"
+    e.run(e.FF, "-loglevel", "error", "-filter_threads", "1" if low_memory else "2",
+          "-f", "concat", "-safe", "1", *decoder, "-i", str(frames), "-i", str(audio),
+          "-vf", vf, "-t", "60", "-c:v", "libx264", *encoder, "-pix_fmt", "yuv420p",
+          "-c:a", "aac", *audio_args, "-movflags", "+faststart", str(temp))
+    temp.replace(target)

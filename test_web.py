@@ -26,6 +26,19 @@ def app():
 
 
 class BrowserTest(TestCase):
+    def test_web_encoder_limits_both_frame_queues(self):
+        for audio_filter in (None, "atempo=1"):
+            with patch.object(matchday.e, "run") as run, patch.object(Path, "replace"):
+                matchday.m.encode_reel(Path("frames.txt"), Path("audio.wav"), Path("out.mp4"),
+                                       "fps=25", True, audio_filter)
+                args = run.call_args.args
+                first_input = args.index("-i")
+                self.assertEqual(args[first_input-2:first_input], ("-threads", "1"))
+                self.assertEqual(args[args.index("libx264")+1:args.index("libx264")+3], ("-threads", "1"))
+                self.assertIn("zerolatency", args)
+                self.assertEqual(args[args.index("-t")+1], "60")
+                self.assertEqual("-af" in args, bool(audio_filter))
+
     def setUp(self):
         patch.object(web_auth, "require_access", return_value="tester@example.org").start()
         for target, replacement in [(sources, "fetch"), (matchday, "export"), (studio, "preview")]:
@@ -75,11 +88,12 @@ class BrowserTest(TestCase):
         self.assertEqual(item.picks, [0])
         page.button(key="to_export").click().run()
         files = {"sample-a.txt": b"test", "sample-b.txt": b"test"}
-        with patch.object(studio, "create_files", return_value=files):
+        with patch.object(studio, "create_files", return_value=files), patch.object(studio, "archive") as pack:
             page.button(key="create").click().run()
+            pack.assert_not_called()
         self.assertFalse(page.exception)
         self.assertEqual(len(page.get("download_button")), 3)
-        with ZipFile(BytesIO(page.session_state["bundle"])) as bundle:
+        with ZipFile(BytesIO(studio.archive(page.session_state["downloads"]))) as bundle:
             self.assertEqual(bundle.namelist(), list(files))
 
     def test_web_workspace_cleanup(self):
