@@ -5,7 +5,8 @@ from io import BytesIO
 import logging
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from threading import Lock
+from threading import Event, Lock, Thread
+from time import monotonic
 from uuid import uuid4
 from zipfile import ZipFile
 
@@ -23,13 +24,18 @@ FORMATS = ("Post", "Story", "60s reel")
 render_slot = Lock()
 log = logging.getLogger(__name__)
 log.setLevel(logging.INFO)
+if not log.handlers:
+    log.addHandler(logging.StreamHandler())
+log.propagate = False
 
 
-def memory_mib():
+def memory_mib(limit=False):
     """Container memory, including the encoder when running under cgroups."""
-    for file in ("/sys/fs/cgroup/memory.current", "/sys/fs/cgroup/memory/memory.usage_in_bytes"):
+    names = ("memory.max", "memory/memory.limit_in_bytes") if limit else (
+        "memory.current", "memory/memory.usage_in_bytes")
+    for file in names:
         try:
-            return int(Path(file).read_text()) // (1024 * 1024)
+            return int((Path("/sys/fs/cgroup") / file).read_text()) // (1024 * 1024)
         except (OSError, ValueError):
             continue
     return "unknown"
@@ -111,19 +117,31 @@ def create_files(stories, formats, sound, animation, progress):
     reel = "60s reel" in formats
     if reel:
         script(stories, sound)
-    if not render_slot.acquire(blocking=False):
-        raise ValueError("The server is exporting another project. Try again in a minute.")
     job = uuid4().hex[:8]
     stage = "Starting export"
+    started = monotonic()
+    done = Event()
+
+    def sample():
+        log.info("export=%s elapsed=%.1fs stage=%s memory_mib=%s limit_mib=%s",
+                 job, monotonic()-started, stage, memory_mib(), memory_mib(limit=True))
+
+    def monitor():
+        while not done.wait(3):
+            sample()
 
     def report(message):
         nonlocal stage
         stage = message
-        log.info("export=%s stage=%s memory_mib=%s", job, stage, memory_mib())
+        sample()
         progress(message)
 
+    worker = Thread(target=monitor, daemon=True)
+    if not render_slot.acquire(blocking=False):
+        raise ValueError("The server is exporting another project. Try again in a minute.")
     try:
         report(stage)
+        worker.start()
         with TemporaryDirectory() as tmp:
             # Resolve empty music drafts explicitly so the reviewed slides match the export.
             rows = [dict(s.row, title=s.row["title"].strip(), summary=engine.clean(s.draft)) for s in stories]
@@ -141,6 +159,7 @@ def create_files(stories, formats, sound, animation, progress):
                   job, stage, type(err).__name__, memory_mib())
         raise
     finally:
+        done.set()
         render_slot.release()
 
 
