@@ -1,6 +1,6 @@
 """Offline web workflow checks. No media renderers or speech services run here."""
 import base64
-from io import BytesIO
+from io import BytesIO, StringIO
 from pathlib import Path
 from unittest import TestCase
 from unittest.mock import patch
@@ -26,6 +26,22 @@ def app():
 
 
 class BrowserTest(TestCase):
+    def test_long_slides_keep_exact_caption_boundaries(self):
+        for hosted in (True, False):
+            manifest = StringIO()
+            counts = [1001, 2, 497]
+            for i, count in enumerate(counts):
+                matchday.m.write_slide(manifest, i, count, hosted)
+            lines = manifest.getvalue().splitlines()
+            frames = []
+            for name, duration in zip(lines[::2], lines[1::2]):
+                ticks = round(float(duration.split()[1])*25)
+                self.assertTrue(0 < ticks <= (10 if hosted else 1500))
+                frames.extend([name]*ticks)
+            self.assertEqual(frames, [f"file '{i}.png'" for i, n in enumerate(counts) for _ in range(n)])
+            if not hosted:
+                self.assertEqual(len(lines), 2*len(counts))
+
     def test_web_encoder_limits_both_frame_queues(self):
         for audio_filter in (None, "atempo=1"):
             with patch.object(matchday.e, "run") as run, patch.object(Path, "replace"):

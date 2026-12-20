@@ -139,7 +139,7 @@ def render(rows,texts,photos,dest,progress,track=MODE,animation=cc.DEFAULT,low_m
                 start=round(clock*1500/units)
                 starts.append(start/25)
                 clock+=beats[n]
-                f.write(f"file '{n}.png'\nduration {(round(clock*1500/units)-start)/25:.2f}\n")
+                m.write_slide(f,n,round(clock*1500/units)-start,low_memory)
             f.write(f"file '{n}.png'\n")
         vf=cc.video_filter(animation,starts)
         progress("Encoding 60 seconds of animated news…")

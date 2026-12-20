@@ -152,12 +152,21 @@ def make_reel(rows,texts,voice,dest,progress,photos=None,animation=cc.DEFAULT,lo
         frames[-1]=1500
         with (folder/"frames.txt").open("w") as fp:
             for i in range(len(lines)):
-                fp.write(f"file '{i}.png'\nduration {(frames[i+1]-frames[i])/25:.2f}\n")
+                write_slide(fp, i, frames[i+1]-frames[i], low_memory)
             fp.write(f"file '{len(lines)-1}.png'\n")
         progress("Encoding 1080 × 1920 Reel…")
         vf=cc.video_filter(animation,[frame/25 for frame in frames[:-1]])
         encode_reel(folder/"frames.txt", folder/"audio.wav", dest/"reel.mp4", vf, low_memory,
                     f"atempo={tempo},loudnorm=I=-16:TP=-1.5:LRA=8,aresample=44100,apad")
+
+
+def write_slide(manifest, index, frame_count, low_memory):
+    # Keep the fps filter's input timestamps close together on hosted exports.
+    # Repeat the file reference only. Animation uses the original slide times.
+    while frame_count > 0:
+        step = min(frame_count, 10) if low_memory else frame_count
+        manifest.write(f"file '{index}.png'\nduration {step/25:.2f}\n")
+        frame_count -= step
 
 
 def encode_reel(frames, audio, target, vf, low_memory, audio_filter=None):
